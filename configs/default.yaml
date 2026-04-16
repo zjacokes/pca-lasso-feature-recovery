@@ -1,0 +1,63 @@
+# Default configuration for synthetic experiments.
+#
+# Every experiment script loads this file and may be overridden by CLI flags
+# or by a scenario-specific config in the same directory.
+
+# ---------------------------------------------------------------------------
+# Synthetic data generation
+# ---------------------------------------------------------------------------
+synthetic:
+  n_samples: 200
+
+  # Two modalities, sized to mirror a typical biomedical setup:
+  # modality_1 is small and high-signal (e.g. genetic variants),
+  # modality_2 is large and lower-signal (e.g. neuroimaging features).
+  modality_1:
+    n_features: 31
+    n_informative: 3
+    n_redundant: 5
+  modality_2:
+    n_features: 214
+    n_informative: 7
+    n_redundant: 20
+
+  class_sep: 1.0         # Signal strength (higher = easier)
+  flip_y: 0.1            # Label noise fraction
+  class_imbalance: 0.5   # 0.5 = balanced; 0.3 = 30/70 split
+  random_state: 42
+
+# ---------------------------------------------------------------------------
+# Evaluation protocol
+# ---------------------------------------------------------------------------
+evaluation:
+  n_repeats: 20          # Stratified train/test splits per method
+  test_size: 0.25
+  pca_loading_percentile: 90      # Top-(100-p)% of |loadings| become candidates
+  max_component_overlap: 2        # Max components a feature can hit and survive
+  lasso_n_cs: 10                  # LASSO regularization grid resolution
+
+# ---------------------------------------------------------------------------
+# Classifier tuning
+# ---------------------------------------------------------------------------
+# Off by default everywhere in public experiment scripts. Enable via --tune
+# on the command line for rigorous (slower) comparisons.
+tuning:
+  enabled: false
+  svm_C: [0.1, 1, 10]
+  svm_kernel: ["rbf", "linear"]
+  pca_criteria:
+    - kaiser
+    - cumulative
+    - elbow
+    - midpoint
+    - mid_kaiser_elbow
+    - mid_elbow_cumulative
+    - mid_kaiser_cumulative
+
+# ---------------------------------------------------------------------------
+# Output
+# ---------------------------------------------------------------------------
+output:
+  base_dir: "results"
+  save_plots: true
+  plot_dpi: 150

@@ -122,7 +122,8 @@ def make_boxplot(
 
     # AUROC
     auroc_data = [df[df["method"] == m]["test_auroc"].values for m in methods]
-    axes[0].boxplot(auroc_data, labels=methods)
+    axes[0].boxplot(auroc_data)
+    axes[0].set_xticks(range(1, len(methods) + 1), methods)
     axes[0].set_ylabel("Test AUROC")
     axes[0].set_title("Classification performance")
     axes[0].tick_params(axis="x", rotation=20)
@@ -134,7 +135,8 @@ def make_boxplot(
         df[df["method"] == m]["recovery_f1"].dropna().values
         for m in methods_with_recovery
     ]
-    axes[1].boxplot(recovery_data, labels=methods_with_recovery)
+    axes[1].boxplot(recovery_data)
+    axes[1].set_xticks(range(1, len(methods_with_recovery) + 1), methods_with_recovery)
     axes[1].set_ylabel("Feature recovery F1")
     axes[1].set_title("Feature recovery vs. ground truth")
     axes[1].tick_params(axis="x", rotation=20)

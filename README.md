@@ -33,35 +33,47 @@ pip install -r requirements.txt
 python experiments/run_synthetic_baseline.py
 ```
 
-No data download, config editing, or private files. The script generates a synthetic multimodal dataset, runs all four pipelines across repeated train/test splits, and writes metrics, stability tables, and plots to `results/`. Runtime is roughly one minute on a laptop.
+No data download, config editing, or private files. The script generates a synthetic multimodal dataset, runs all four pipelines across repeated train/test splits, and writes metrics, stability tables, and plots to `results/`. It prints the first table below. Runtime is roughly one minute on a laptop.
 
-## Headline result (example)
+## Headline result
 
-> **All four methods achieve broadly similar AUROC. PCA → LASSO selects 5–10× fewer features than the alternatives and explores 8× fewer unique features across repeated splits — the property that matters when you want to *act* on the selected features.**
+> **PCA → LASSO matches the other LASSO methods on accuracy, selects far fewer features, and picks more of the same ones each time. The cost is that it misses more of the true features.**
 
-Default balanced scenario (`n=400`, two modalities of 31 and 214 features, signal in both):
+`python experiments/run_synthetic_baseline.py` prints this table. It uses the default balanced scenario: 400 samples, two modalities of 31 and 214 features, 35 features with real signal, and 20 train/test splits.
 
-| Method          | AUROC           | Recovery F1     | Features per split | Unique across 5 splits |
-| --------------- | --------------- | --------------- | ------------------ | ---------------------- |
-| Traditional PCA | 0.70 ± 0.04     | *N/A*           | *components*       | —                      |
-| LASSO only      | 0.63 ± 0.04     | 0.22 ± 0.04     | 94                 | 217                    |
-| LASSO → PCA     | 0.64 ± 0.06     | 0.22 ± 0.04     | 131                | 230                    |
-| **PCA → LASSO** | 0.65 ± 0.03     | 0.20 ± 0.04     | **14**             | **27**                 |
+| Method          | AUROC       | Features per split | Precision       | Recall          | Stability | Unique over 20 splits |
+| --------------- | ----------- | ------------------ | --------------- | --------------- | --------- | --------------------- |
+| Traditional PCA | 0.68 ± 0.06 | *components*       | —               | —               | —         | —                     |
+| LASSO only      | 0.62 ± 0.05 | 80                 | 0.23 ± 0.20     | **0.39 ± 0.10** | 0.28      | 236                   |
+| LASSO → PCA     | 0.62 ± 0.06 | 85                 | 0.22 ± 0.13     | **0.41 ± 0.09** | 0.21      | 241                   |
+| **PCA → LASSO** | 0.63 ± 0.04 | **11**             | **0.51 ± 0.19** | 0.15 ± 0.04     | **0.52**  | **41**                |
 
-LASSO-only and LASSO-then-PCA churn — they explore 200+ different features across just 5 repeated splits, never settling on a stable subset. PCA → LASSO touches only 27 features total across the same 5 splits. Same average accuracy, dramatically more reproducible feature set.
+- **Precision** is the share of selected features that carry real signal. **Recall** is the share of real features that were selected.
+- **Stability** runs from 0 to 1. It measures how similar the selected sets are across splits, after allowing for chance overlap ([Nogueira et al., 2018](https://jmlr.org/papers/v18/17-514.html)).
+- Traditional PCA has the highest AUROC here, but it uses every feature, so it gives no feature list.
+- Across 20 splits, the two LASSO-based alternatives each tried almost all 245 features.
 
-When signal is concentrated in the smaller modality — the realistic biomedical case where one data type carries most of the discriminative information — PCA → LASSO's modality-aware structure produces the cleanest result on every metric:
+When all the signal sits in the smaller modality, PCA → LASSO does best on accuracy, precision, and stability, and its recall is close to the others. Run `python experiments/run_synthetic_baseline.py --scenario small_modality_signal`:
 
-| Method          | AUROC           | Recovery F1     | Features per split | Unique across 5 splits |
-| --------------- | --------------- | --------------- | ------------------ | ---------------------- |
-| Traditional PCA | 0.57 ± 0.03     | *N/A*           | *components*       | —                      |
-| LASSO only      | 0.54 ± 0.06     | 0.23 ± 0.14     | 90                 | 212                    |
-| LASSO → PCA     | 0.62 ± 0.09     | 0.54 ± 0.26     | 54                 | 200                    |
-| **PCA → LASSO** | **0.64 ± 0.02** | **0.59 ± 0.08** | **19**             | **31**                 |
+| Method          | AUROC           | Features per split | Precision       | Recall          | Stability | Unique over 20 splits |
+| --------------- | --------------- | ------------------ | --------------- | --------------- | --------- | --------------------- |
+| Traditional PCA | 0.63 ± 0.05     | *components*       | —               | —               | —         | —                     |
+| LASSO only      | 0.60 ± 0.05     | 88                 | 0.21 ± 0.22     | 0.66 ± 0.13     | 0.25      | 244                   |
+| LASSO → PCA     | 0.61 ± 0.07     | 103                | 0.27 ± 0.27     | **0.77 ± 0.11** | 0.12      | 245                   |
+| **PCA → LASSO** | **0.68 ± 0.05** | **18**             | **0.70 ± 0.10** | 0.68 ± 0.09     | **0.63**  | **32**                |
 
-Note also the standard deviations — PCA → LASSO's recovery F1 standard deviation (0.08) is **3× tighter** than LASSO → PCA's (0.26) on this scenario. Lower variance means more reliable results across resamples.
+### Does it hold on other datasets?
 
-*(example numbers; reproducible with `python experiments/run_synthetic_baseline.py`. Exact values depend on seed.)*
+Each table above uses one simulated dataset. `python experiments/run_dataset_check.py` repeats the balanced scenario on 10 more:
+
+| PCA → LASSO compared with | More stable   | Higher precision | Higher recall | Higher AUROC | Features the other method selected |
+| ------------------------- | ------------- | ---------------- | ------------- | ------------ | ---------------------------------- |
+| LASSO only                | 10 of 10      | 7 of 10          | 0 of 10       | 4 of 10      | 4.5× as many (range 1.9 to 6.6)    |
+| LASSO → PCA               | 10 of 10      | 10 of 10         | 0 of 10       | 6 of 10      | 5.2× as many (range 2.3 to 43.4)   |
+
+The stability advantage held every time. Accuracy was about the same. The gap in feature count varied, and the default dataset is toward the favorable end. Traditional PCA had a higher AUROC than PCA → LASSO on 9 of the 10.
+
+*Exact values can change slightly with the scikit-learn version. These used 1.9.1.*
 
 ## How it works
 
@@ -88,6 +100,7 @@ Every experiment runs `N_REPEATS` stratified train/test splits. For each split: 
 
 - **Bootstrap confidence intervals** on the difference between methods, computed pairwise across splits. These give a direct, distribution-free estimate of effect size and uncertainty.
 - **Harrell-Davis shift functions** to compare entire distributions of scores rather than just means — useful for spotting cases where two methods have similar averages but different tail behavior.
+- **A stability index** from 0 to 1, corrected for chance, so a method isn't rewarded just for selecting fewer features.
 - **Feature stability tables** counting how many unique features each method explored across repeats and how many were selected in *every* repeat. This is the metric where the differences between methods are largest.
 - **Paired Wilcoxon signed-rank tests** for conventional p-value reporting. *Note:* repeated cross-validation produces correlated samples, so these p-values are uncorrected and should be read as informal effect indicators rather than rigorous hypothesis tests. The bootstrap CIs and shift functions above are the more defensible comparisons; Wilcoxon is included because reviewers expect it.
 
@@ -96,13 +109,13 @@ Every experiment runs `N_REPEATS` stratified train/test splits. For each split: 
 ```
 src/               Core library — pipelines, PCA selection, LASSO, evaluation, stats, IO
 synthetic/         Synthetic data generators (Gaussian, non-Gaussian, preset scenarios)
-experiments/       Runnable entry points — baseline, ablation, robustness
+experiments/       Runnable entry points — baseline, ablation, robustness, dataset check
 configs/           YAML configs for experiment parameters
 assets/            Diagrams and figures used in documentation
 results/           Output directory (populated by experiment runs)
 ```
 
-## Three experiments, one command each
+## Four experiments, one command each
 
 ```bash
 # 1. Baseline: all four pipelines on the default balanced scenario
@@ -113,6 +126,9 @@ python experiments/run_ablation.py
 
 # 3. Robustness: do results hold under non-Gaussian feature distributions?
 python experiments/run_robustness.py
+
+# 4. Dataset check: does the headline result hold on 10 new datasets? (several minutes)
+python experiments/run_dataset_check.py
 ```
 
 Each script writes a timestamped subdirectory under `results/` containing CSVs of per-split metrics, summary statistics, stability tables, and diagnostic plots. Add `--tune` to any script to enable grid search over PCA criterion and classifier hyperparameters (slower but more rigorous).

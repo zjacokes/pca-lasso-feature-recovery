@@ -53,6 +53,7 @@ from sklearn.model_selection import train_test_split
 from src.evaluation import (
     attach_recovery_metrics,
     compute_feature_stability,
+    stability_index,
     summarize_by_method,
 )
 from src.io import (
@@ -146,37 +147,36 @@ def make_boxplot(
     save_figure(fig, out_path, dpi=dpi)
 
 
-def print_headline_table(summary: pd.DataFrame, results: list[dict], n_repeats: int) -> None:
-    """Pretty-print the per-method summary plus stability column."""
+def print_headline_table(
+    summary: pd.DataFrame, results: list[dict], n_repeats: int, n_total_features: int
+) -> None:
+    """Pretty-print accuracy, recovery, and stability for each method."""
+    def cell(row, col, with_sd=True, digits=2):
+        if pd.isna(row.get(f"{col}_mean")):
+            return "—"
+        text = f"{row[f'{col}_mean']:.{digits}f}"
+        return f"{text} ± {row[f'{col}_std']:.{digits}f}" if with_sd else text
+
     print()
-    print("=" * 86)
-    print(f"{'Method':<18s} {'AUROC':>14s} {'Recovery F1':>14s} {'Features/split':>16s} {'Unique total':>16s}")
-    print("-" * 86)
+    print("=" * 104)
+    print(f"{'Method':<18s} {'AUROC':>14s} {'Features/split':>15s} {'Precision':>14s} "
+          f"{'Recall':>14s} {'Stability':>10s} {'Unique total':>13s}")
+    print("-" * 104)
 
-    method_order = list(PIPELINE_REGISTRY.keys())
-    summary = summary.set_index("method").reindex(method_order).reset_index()
-
+    summary = summary.set_index("method").reindex(list(PIPELINE_REGISTRY)).reset_index()
     for _, row in summary.iterrows():
-        auc = f"{row['test_auroc_mean']:.3f}±{row['test_auroc_std']:.3f}"
-        if "recovery_f1_mean" in row and pd.notna(row["recovery_f1_mean"]):
-            f1 = f"{row['recovery_f1_mean']:.3f}±{row['recovery_f1_std']:.3f}"
+        method = row["method"]
+        if method == "Traditional PCA":
+            stability = unique = "—"
         else:
-            f1 = "—"
-        if "n_features_mean" in row and pd.notna(row["n_features_mean"]):
-            nfeat = f"{row['n_features_mean']:.1f}"
-        else:
-            nfeat = "—"
-
-        # Stability: count of unique features explored across all repeats
-        if row["method"] == "Traditional PCA":
-            unique = "—"
-        else:
-            stab = compute_feature_stability(results, row["method"])
-            unique = str(len(stab))
-
-        print(f"{row['method']:<18s} {auc:>14s} {f1:>14s} {nfeat:>16s} {unique:>16s}")
-    print("=" * 86)
-    print(f"({n_repeats} stratified train/test splits per method)")
+            stability = f"{stability_index(results, method, n_total_features):.2f}"
+            unique = str(len(compute_feature_stability(results, method)))
+        print(f"{method:<18s} {cell(row, 'test_auroc'):>14s} "
+              f"{cell(row, 'n_features', with_sd=False, digits=0):>15s} "
+              f"{cell(row, 'recovery_precision'):>14s} {cell(row, 'recovery_recall'):>14s} "
+              f"{stability:>10s} {unique:>13s}")
+    print("=" * 104)
+    print(f"({n_repeats} stratified train/test splits per method, {n_total_features} features)")
 
 
 def main() -> int:
@@ -249,7 +249,7 @@ def main() -> int:
         make_boxplot(results, out_dir / "comparison_boxplot.png", dpi=dpi)
 
     # Print headline summary to stdout
-    print_headline_table(summary, results, n_repeats)
+    print_headline_table(summary, results, n_repeats, X.shape[1])
     print(f"\n[INFO] Wrote: {out_dir}")
     return 0
 

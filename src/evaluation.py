@@ -152,6 +152,32 @@ def compute_feature_stability(
     return pd.DataFrame(rows)
 
 
+def stability_index(
+    results: List[dict],
+    method: str,
+    n_total_features: int,
+) -> float:
+    """How similar the selected feature sets are across repeats, from 0 to 1.
+
+    Uses the estimator of Nogueira, Sechidis & Brown (2018, JMLR 18:174). 1 means
+    the same features every time, and about 0 means no more overlap than random
+    picks of the same size. Unlike a count of unique features, it does not reward
+    a method simply for selecting fewer features.
+
+    Returns NaN with fewer than two repeats, or if every repeat selected all
+    features or none.
+    """
+    sets = [r.get("selected_features") or [] for r in results if r.get("method") == method]
+    m, d = len(sets), n_total_features
+    k_bar = float(np.mean([len(set(s)) for s in sets])) if sets else 0.0
+    if m < 2 or k_bar == 0 or k_bar == d:
+        return float("nan")
+    counts = Counter(f for s in sets for f in set(s))
+    # Features that were never selected have zero variance, so they add nothing here.
+    var_sum = sum((c / m) * (1 - c / m) for c in counts.values()) * m / (m - 1)
+    return 1 - (var_sum / d) / ((k_bar / d) * (1 - k_bar / d))
+
+
 def attach_recovery_metrics(
     results: List[dict],
     true_informative: Sequence[str],

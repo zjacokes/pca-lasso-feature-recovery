@@ -6,31 +6,35 @@ The experiment combines two sets of measurements, or modalities, on the same par
 
 ## Example results
 
-In this run, 400 simulated participants had 31 measurements in one modality and 214 in the other. Both modalities contained signal. The table summarizes five train/test splits.
+`python experiments/run_synthetic_baseline.py` prints this table. In this run, 400 simulated participants had 31 measurements in one modality and 214 in the other. Both modalities contained signal. The table averages 20 train/test splits.
 
-| Method | Test AUROC | Recovery F1 | Features per split | Distinct features across splits |
-| --- | ---: | ---: | ---: | ---: |
-| PCA | 0.70 | — | — | — |
-| LASSO | 0.63 | 0.22 | 94 | 217 |
-| LASSO → PCA | 0.64 | 0.22 | 131 | 230 |
-| PCA → LASSO | 0.65 | 0.20 | 14 | 27 |
+| Method | Test AUROC | Precision | Recall | Stability | Features per split | Distinct features across splits |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| PCA | 0.68 | — | — | — | — | — |
+| LASSO | 0.62 | 0.23 | 0.39 | 0.28 | 80 | 236 |
+| LASSO → PCA | 0.62 | 0.22 | 0.41 | 0.21 | 85 | 241 |
+| PCA → LASSO | 0.63 | 0.51 | 0.15 | 0.52 | 11 | 41 |
 
-Recovery F1 measures how closely the selected variables match the ones used to generate the outcome. The PCA baseline uses components, so it has no corresponding list of original variables.
+Precision is the share of selected variables that were used to generate the outcome. Recall is the share of those variables that were selected. Stability runs from 0 to 1 and measures how much the selected lists overlap across splits, beyond what chance would give. The PCA baseline uses components, so it has no corresponding list of original variables.
 
-PCA → LASSO cut the average list from 94 variables to 14 compared with LASSO alone. I would still be cautious about interpreting those 14 variables. Recovery F1 was low for all three selection methods, and the PCA baseline had the highest AUROC.
-
-The last column counts every variable selected at least once. Shorter lists naturally reduce that count. To see how often the same variables recur, inspect the per-split selections in the results.
+PCA → LASSO cut the average list from 80 variables to 11 compared with LASSO alone, and it picked more of the same variables from split to split. I would still be cautious about interpreting those 11 variables. They miss most of the true variables, and the PCA baseline had the highest AUROC.
 
 ### When most of the signal is in the smaller modality
 
-| Method | Test AUROC | Recovery F1 | Features per split | Distinct features across five splits |
-| --- | ---: | ---: | ---: | ---: |
-| PCA | 0.57 | — | — | — |
-| LASSO | 0.54 | 0.23 | 90 | 212 |
-| LASSO → PCA | 0.62 | 0.54 | 54 | 200 |
-| PCA → LASSO | 0.64 | 0.59 | 19 | 31 |
+Run with `--scenario small_modality_signal`:
 
-PCA → LASSO had the highest recovery F1 in this run (0.59). I also used this scenario to choose the loading thresholds, so these numbers are exploratory. A useful follow-up would be to freeze those choices and evaluate them on independently generated datasets.
+| Method | Test AUROC | Precision | Recall | Stability | Features per split | Distinct features across splits |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| PCA | 0.63 | — | — | — | — | — |
+| LASSO | 0.60 | 0.21 | 0.66 | 0.25 | 88 | 244 |
+| LASSO → PCA | 0.61 | 0.27 | 0.77 | 0.12 | 103 | 245 |
+| PCA → LASSO | 0.68 | 0.70 | 0.68 | 0.63 | 18 | 32 |
+
+PCA → LASSO had the highest AUROC, precision and stability in this run. I also used this scenario to choose the loading thresholds, so these numbers are exploratory.
+
+### On new datasets
+
+Each table above comes from one simulated dataset. `python experiments/run_dataset_check.py` repeats the balanced design on 10 newly generated datasets. PCA → LASSO was the most stable method on all 10, and AUROC was similar across the three selection methods. LASSO alone selected a median of 4.5 times as many variables, and LASSO → PCA 5.2 times as many.
 
 ## Run the experiments
 
@@ -41,11 +45,12 @@ python -m pip install -r requirements.txt
 python experiments/run_synthetic_baseline.py
 ```
 
-The scripts generate their own data. Look in `results/` for the metrics, selection tables, and plots. The numbers above are examples and can vary with the seed and configuration.
+The scripts generate their own data. Look in `results/` for the metrics, selection tables, and plots. The default command reproduces the first table. Values can shift slightly with the scikit-learn version; these used 1.9.1.
 
 | Experiment | Command |
 | --- | --- |
-| Signal concentrated in the smaller modality | `python experiments/run_ablation.py` |
+| Every scenario, including signal concentrated in the smaller modality | `python experiments/run_ablation.py` |
+| The balanced design on 10 new datasets (several minutes) | `python experiments/run_dataset_check.py` |
 | Non-Gaussian feature distributions | `python experiments/run_robustness.py` |
 
 The candidate filter uses the top 10% of absolute loadings on each retained component and drops variables that meet that cutoff on more than two components. See [configs](configs/) for experiment settings, [synthetic](synthetic/) for the data generators, and [src](src/) for the selection and evaluation code.
